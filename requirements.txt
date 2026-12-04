@@ -1,0 +1,6 @@
+torch
+transformers
+datasets
+scipy
+numpy
+POT
