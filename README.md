@@ -6,7 +6,47 @@ This is a direct, step-by-step test of Murphy & Brostow, *The Platonic Represent
 
 It replaces the detour in `AutomatedRosettaStone`. That repo drifted into co-occurrence counting, which is the old 2013–2018 bilingual-embedding method and the very thing the paper regresses *out*. Here co-occurrence appears only as a control.
 
-> **Status: nothing has been run on the real models yet.** The code was verified on a CPU sandbox without a GPU or Hugging Face access (see *Verified so far*). The real run happens on an RTX 3060.
+## Result, run 1 (4 Dec 2026, RTX 3060) — full tables in [`runs/default/REPORT.md`](runs/default/REPORT.md)
+
+Pythia-410M (English) vs gpt2-large-finnish. 5,340 one-to-one single-token pairs; the rotation is fitted on 4,547 and tested on 150 stem-disjoint held-out words. GW matching was deliberately not run.
+
+**1. The fuel gauge passes.** Each model steered by its own J-vector puts the word at top-1 for 99–100% of words, with side-effect ρ 0.78–0.94. The paper reports 92–100% and ≈0.70.
+
+**2. Map-free geometry: J-space beats every control.**
+
+| kernel | CKA, 53% | CKA, 87% |
+|---|---|---|
+| J-space | 0.38 | 0.37 |
+| static unembedding (J=I) | 0.18 | 0.18 |
+| random blocks | 0.13 | 0.16 |
+| co-occurrence PPMI | 0.03 | 0.03 |
+
+- Regressing out PPMI leaves J-space at 0.38; regressing out the unembedding leaves 0.25–0.28.
+- On the same 1,598 words at 87% depth, J-space (0.43) beats clipped activations (0.29). The paper (English vs English) found the reverse.
+- Absolute agreement is about half the paper's English–English 0.78.
+
+**3. Causal transfer across languages: a held-out word's vector, rotated, steers the other model to the translation.**
+
+| | EN→FI 53% | EN→FI 87% | FI→EN 53% | FI→EN 87% |
+|---|---|---|---|---|
+| rotation: exact top-1 among 5,340 | 46% | 38% | 54% | 55% |
+| rotation: side-effect ρ | 0.50 | 0.40 | 0.55 | 0.45 |
+| ridge (best linear map): side-effect ρ | 0.52 | 0.45 | 0.59 | 0.56 |
+| J=I rotation: top-1 / ρ | 7% / 0.07 | 12% / 0.12 | 25% / 0.24 | 35% / 0.29 |
+| shuffled rotation / random direction | 0% / ≈0 | 0% / ≈0 | 0% / ≈0 | 0% / ≈0 |
+
+- The median rank of the translation is 1–2 out of 5,340.
+- The rotation keeps 80–96% of ridge's side-effect agreement; the paper reports ≈92% within English.
+
+**Reading.** The paper's claim holds across two monolingual models in two languages: one rotation, fitted on words, carries held-out steering directions between them. The layers add most of it, because the static-unembedding rotation is far weaker.
+
+**Not established:**
+- Pythia's Pile includes some Finnish (EuroParl), so a little shared exposure exists.
+- This is one model pair, one seed and 150 test words.
+- Side-effect agreement (0.40–0.55) is lower than the paper's English–English 0.72–0.78.
+- K_S at 53% depth is anomalously low (0.07), probably outlier dimensions dominating the covariance. Not investigated.
+
+> Earlier status: the code was verified on a CPU sandbox without a GPU or Hugging Face access (see *Verified so far*).
 
 ## Models
 

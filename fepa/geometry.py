@@ -39,11 +39,10 @@ def _hsic1(K: np.ndarray, L: np.ndarray) -> float:
     n = K.shape[0]
     K = K.copy(); L = L.copy()
     np.fill_diagonal(K, 0.0); np.fill_diagonal(L, 0.0)
-    KL = K @ L
-    one = np.ones(n)
-    t1 = np.trace(KL)
-    t2 = (one @ K @ one) * (one @ L @ one) / ((n - 1) * (n - 2))
-    t3 = 2.0 / (n - 2) * (one @ KL @ one)
+    a = K.sum(axis=0); b = L.sum(axis=1)
+    t1 = np.einsum("ij,ji->", K, L)
+    t2 = a.sum() * b.sum() / ((n - 1) * (n - 2))
+    t3 = 2.0 / (n - 2) * np.dot(a, b)
     return (t1 + t2 - t3) / (n * (n - 3))
 
 
@@ -107,11 +106,64 @@ def ppmi_rows(C: torch.Tensor) -> torch.Tensor:
 
 
 def compare(K: np.ndarray, L: np.ndarray, n_perm: int = 100, k: int = 10) -> dict:
-    return {
-        "n": int(K.shape[0]),
-        "cka": debiased_cka(K, L),
-        "cka_null95": shuffle_null(K, L, debiased_cka, n_perm),
-        "mknn": mutual_knn(K, L, k),
-        "mknn_null95": shuffle_null(K, L, lambda a, b: mutual_knn(a, b, k), max(20, n_perm // 5)),
-        "gram": gram_corr(K, L),
-    }
+    # Same metrics, seeds and permutations. Kernel self-HSIC and the
+    # neighbor lists are invariant under a simultaneous row/column shuffle.
+    n = K.shape[0]
+    print(f"    comparing {n} pairs ({n_perm} permutations)", flush=True)
+    A = K.copy(); B = L.copy()
+    np.fill_diagonal(A, 0.0); np.fill_diagonal(B, 0.0)
+    a = A.sum(axis=0); b = B.sum(axis=1)
+    c = a.sum() * b.sum() / ((n - 1) * (n - 2))
+    scale = n * (n - 3)
+    def self_hsic(M, r):
+        return (np.einsum("ij,ji->", M, M) + r.sum()**2 / ((n - 1)*(n - 2))
+                - 2.0 / (n - 2) * np.dot(r, r)) / scale
+    den = np.sqrt(max(self_hsic(A, a) * self_hsic(B, b), 1e-30))
+    def cka(p=None):
+        if p is None:
+            cross = np.einsum("ij,ji->", A, B)
+            rows = b
+        else:
+            # Blocked gathering avoids allocating a full shuffled kernel.
+            cross = 0.0
+            for i in range(0, n, 128):
+                j = min(i+128, n)
+                cross += np.einsum("ij,ij->", A[i:j], B[np.ix_(p[i:j], p)])
+            rows = b[p]
+        return float((cross + c - 2.0 / (n - 2) * np.dot(a, rows)) / scale / den)
+    observed = cka()
+    rng = np.random.default_rng(0)
+    null = [cka(rng.permutation(n)) for _ in range(n_perm)]
+    # All kernels here are symmetric. Use the original neighbor selection.
+    np.fill_diagonal(A, -np.inf); np.fill_diagonal(B, -np.inf)
+    nk = np.argpartition(-A, k, axis=1)[:, :k]
+    nl = np.argpartition(-B, k, axis=1)[:, :k]
+    del A, B
+    kappa = k / (n - 1)
+    def mknn(neighbors):
+        m = (nk[:, :, None] == neighbors[:, None, :]).any(axis=2).mean()
+        return float((m - kappa) / (1 - kappa))
+    m = mknn(nl)
+    rng = np.random.default_rng(0)
+    mn = []
+    # If there are ties at the k-NN boundary, argpartition may select
+    # different tied neighbors after permutation. Preserve original tie
+    # behavior by using the original metric for such kernels.
+    kth = np.take_along_axis(L, nl, axis=1).min(axis=1)
+    ties = False
+    for i in range(n):
+        row = L[i]
+        if np.count_nonzero(row == kth[i]) - int(row[i] == kth[i]) > np.count_nonzero(row[nl[i]] == kth[i]):
+            ties = True
+            break
+    for _ in range(max(20, n_perm // 5)):
+        p = rng.permutation(n)
+        if ties:
+            mn.append(mutual_knn(K, L[np.ix_(p, p)], k))
+        else:
+            inv = np.argsort(p)
+            mn.append(mknn(inv[nl[p]]))
+    result = {"n": int(n), "cka": observed, "cka_null95": float(np.percentile(null, 95)),
+              "mknn": m, "mknn_null95": float(np.percentile(mn, 95)), "gram": gram_corr(K, L)}
+    print(f"    CKA {observed:.4f}, null95 {result['cka_null95']:.4f}", flush=True)
+    return result
