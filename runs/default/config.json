@@ -1,0 +1,29 @@
+{
+  "name": "default",
+  "en_model": "EleutherAI/pythia-410m",
+  "fi_model": "Finnish-NLP/gpt2-large-finnish",
+  "depths": [
+    0.53,
+    0.87
+  ],
+  "T": 128,
+  "n_lens": 48,
+  "n_stats": 3000,
+  "n_steer": 16,
+  "n_random": 8,
+  "chunk": 16,
+  "n_test": 200,
+  "n_steer_words": 150,
+  "min_occ": 3,
+  "gw_sizes": [
+    100,
+    300,
+    1000
+  ],
+  "en_text": null,
+  "fi_text": null,
+  "dict_path": null,
+  "dtype": "bfloat16",
+  "device": "cuda",
+  "seed": 0
+}

@@ -1,0 +1,20 @@
+{
+  "0.53": {
+    "top1_by_shift": 0.9933333333333333,
+    "top1_by_logprob": 0.9866666666666667,
+    "target_lift_nats": 14.600214958190918,
+    "median_target_rank": 1.0,
+    "n_candidates": 5340,
+    "side_effect_spearman": 0.7803576100404204,
+    "side_effect_spearman_shuffled_words": 0.0025084449096995595
+  },
+  "0.87": {
+    "top1_by_shift": 1.0,
+    "top1_by_logprob": 1.0,
+    "target_lift_nats": 15.696636199951172,
+    "median_target_rank": 1.0,
+    "n_candidates": 5340,
+    "side_effect_spearman": 0.9141022842356555,
+    "side_effect_spearman_shuffled_words": -0.00043837453492791815
+  }
+}
